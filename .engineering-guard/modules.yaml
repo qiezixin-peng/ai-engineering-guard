@@ -25,6 +25,7 @@ modules:
       - package.json
       - tsconfig.json
       - vitest.config.ts
+      - .github/**
     depends_on: [domain, adapters]
     criticality: critical
 
