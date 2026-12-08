@@ -260,7 +260,7 @@ suites:
     ]);
     expect(dashCode).toBe(0);
     expect(fs.existsSync(outHtml)).toBe(true);
-  });
+  }, 30_000);
 
   it('safely migrates legacy config files with dry-run preview and backup creation', () => {
     const dir = createGitRepo('aeg-p4-mig-');

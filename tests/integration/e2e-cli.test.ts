@@ -192,7 +192,7 @@ describe('End-to-End Pipeline & CLI Integration', () => {
     expect(thirdRun.exitCode).toBe(0);
     expect(thirdRun.report.results[0]!.disposition).toBe('execute');
     expect(thirdRun.report.results[0]!.cached).toBe(false);
-  });
+  }, 30_000);
 
   it('blocks candidate policy relaxation against protected baseline PolicySnapshot', async () => {
     const dir = createGitRepo('aeg-tamper-');

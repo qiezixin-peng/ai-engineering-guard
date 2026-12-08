@@ -48,7 +48,8 @@
     "test:golden": "vitest run tests/golden",
     "test:bench": "vitest run tests/benchmark",
     "typecheck": "tsc --noEmit",
-    "check:self": "node ./bin/aeg.js check"
+    "check:self": "node ./bin/aeg.js check",
+    "check-self": "node ./bin/aeg.js check --format agent-summary"
   },
   "dependencies": {
     "ajv": "^8.17.1",
