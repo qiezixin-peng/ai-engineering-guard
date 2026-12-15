@@ -97,7 +97,7 @@ describe('package.json check-self script', () => {
 
     expect(script).toBe('node ./bin/aeg.js check --format agent-summary');
     expect(script).not.toMatch(/node\s+\.\/bin\/?$/);
-    expect(pkg.scripts?.['check:self']).toBe('node ./bin/aeg.js check');
+    expect(pkg.scripts?.['check:self']).toBe('node ./bin/aeg.js check --format agent-summary');
 
     const tokens = script!.trim().split(/\s+/);
     expect(tokens[0]).toBe('node');
@@ -137,5 +137,114 @@ describe('package.json check-self script', () => {
     expect(summary.outcome).toBe('passed');
     expect(summary.workflow_action).toBe('continue');
     expect(summary.policy).toBe('local');
+  }, 30_000);
+});
+
+describe('package.json check:self script', () => {
+  it('defines check:self with --format agent-summary matching check-self', () => {
+    const raw = fs.readFileSync(PACKAGE_JSON_PATH, 'utf8');
+    const pkg = JSON.parse(raw) as { scripts?: Record<string, string> };
+    const script = pkg.scripts?.['check:self'];
+
+    expect(script).toBe('node ./bin/aeg.js check --format agent-summary');
+    expect(script).toBe(pkg.scripts?.['check-self']);
+
+    const tokens = script!.trim().split(/\s+/);
+    expect(tokens[0]).toBe('node');
+    expect(tokens[1]).toBe('./bin/aeg.js');
+    expect(tokens.slice(2)).toEqual(['check', '--format', 'agent-summary']);
+
+    const entryPath = path.resolve(PACKAGE_ROOT, tokens[1]!);
+    expect(fs.existsSync(entryPath)).toBe(true);
+    expect(fs.statSync(entryPath).isFile()).toBe(true);
+  });
+
+  it('resolves and executes npm run check:self with agent-summary output and exit code 0 on passing repo', () => {
+    const targetRepo = createMinimalGuardRepo();
+    const resolved = resolveCommandForPlatform(
+      'npm',
+      ['run', 'check:self', '--silent', '--', '--cwd', targetRepo],
+      false,
+    );
+    const result = spawnSync(resolved.command, resolved.args, {
+      cwd: PACKAGE_ROOT,
+      encoding: 'utf8',
+      shell: resolved.shell,
+      windowsHide: true,
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(result.stderr).not.toContain('Missing script');
+    expect(result.stderr).not.toContain('Cannot find module');
+    expect(result.status).toBe(0);
+
+    const summary = JSON.parse(result.stdout) as {
+      outcome: string;
+      workflow_action: string;
+      policy: string;
+    };
+    expect(summary.outcome).toBe('passed');
+    expect(summary.workflow_action).toBe('continue');
+    expect(summary.policy).toBe('local');
+  }, 30_000);
+
+  it('preserves AEG business exit code semantics (e.g. 5 on blocked incomplete) when invoked via npm run check:self', () => {
+    const targetRepo = createMinimalGuardRepo();
+    fs.mkdirSync(path.join(targetRepo, 'src/uncovered'), { recursive: true });
+    fs.writeFileSync(path.join(targetRepo, 'src/uncovered/index.ts'), 'export const uncovered = 1;\n');
+    fs.writeFileSync(
+      path.join(targetRepo, '.engineering-guard/config.yaml'),
+      `schema_version: 1
+project:
+  name: script-check-repo
+  languages: [typescript]
+  baseline_ref: main
+analysis:
+  default_mode: balanced
+gates:
+  local:
+    block_on: [test_failure, invalid_config, incomplete]
+`,
+    );
+    fs.writeFileSync(
+      path.join(targetRepo, '.engineering-guard/modules.yaml'),
+      `schema_version: 1
+modules:
+  core:
+    paths: [src/index.ts]
+    depends_on: []
+  uncovered:
+    paths: [src/uncovered/**]
+    depends_on: []
+`,
+    );
+    execFileSync('git', ['add', '-A'], { cwd: targetRepo, windowsHide: true });
+    execFileSync('git', ['commit', '-m', 'add uncovered module'], { cwd: targetRepo, windowsHide: true });
+
+    fs.writeFileSync(path.join(targetRepo, 'src/uncovered/index.ts'), 'export const uncovered = 2;\n');
+
+    const resolved = resolveCommandForPlatform(
+      'npm',
+      ['run', 'check:self', '--silent', '--', '--cwd', targetRepo],
+      false,
+    );
+    const result = spawnSync(resolved.command, resolved.args, {
+      cwd: PACKAGE_ROOT,
+      encoding: 'utf8',
+      shell: resolved.shell,
+      windowsHide: true,
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(result.stderr).not.toContain('Missing script');
+    expect(result.stderr).not.toContain('Cannot find module');
+    expect(result.status).toBe(5);
+
+    const summary = JSON.parse(result.stdout) as {
+      outcome: string;
+      workflow_action: string;
+    };
+    expect(summary.outcome).toBe('incomplete');
+    expect(summary.workflow_action).toBe('block');
   }, 30_000);
 });
